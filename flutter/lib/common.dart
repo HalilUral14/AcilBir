@@ -4266,19 +4266,20 @@ void checkUpdate({bool isManual = false}) {
 bool _isNewerVersion(String remote, String current) {
   try {
     // v prefix ve kanal suffix'lerini temizle
-    String cleanRemote = remote.replaceFirst(RegExp(r'^[vV]'), '').replaceAll(RegExp(r'-(admin|beta)$'), '');
-    String cleanCurrent = current.replaceFirst(RegExp(r'^[vV]'), '').replaceAll(RegExp(r'-(admin|beta)$'), '');
+    String cleanRemote = remote.trim().replaceFirst(RegExp(r'^[vV]'), '').replaceAll(RegExp(r'-(admin|beta)$'), '');
+    String cleanCurrent = current.trim().replaceFirst(RegExp(r'^[vV]'), '').replaceAll(RegExp(r'-(admin|beta)$'), '');
 
-    // Patch numarasını ayır (1.4.15-1 → main=1.4.15, patch=1)
+    // Patch/revision numarasını ayır (1.5.5+1 veya 1.5.5-1 → main=1.5.5, patch=1)
     int remotePatch = 0;
     int currentPatch = 0;
-    if (cleanRemote.contains('-')) {
-      final parts = cleanRemote.split('-');
+    final revPattern = RegExp(r'[+-]');
+    if (cleanRemote.contains(revPattern)) {
+      final parts = cleanRemote.split(revPattern);
       cleanRemote = parts[0];
       remotePatch = int.tryParse(parts[1]) ?? 0;
     }
-    if (cleanCurrent.contains('-')) {
-      final parts = cleanCurrent.split('-');
+    if (cleanCurrent.contains(revPattern)) {
+      final parts = cleanCurrent.split(revPattern);
       cleanCurrent = parts[0];
       currentPatch = int.tryParse(parts[1]) ?? 0;
     }
@@ -4295,7 +4296,7 @@ bool _isNewerVersion(String remote, String current) {
       if (rv < cv) return false;
     }
 
-    // Ana sürüm eşit, patch numarasını karşılaştır
+    // Ana sürüm eşit, patch/revision numarasını karşılaştır
     return remotePatch > currentPatch;
   } catch (_) {
     return remote != current && remote.isNotEmpty;

@@ -1136,14 +1136,24 @@ pub(crate) fn url_has_explicit_port(raw_url: &str) -> bool {
 }
 
 pub(crate) fn display_version_from_release_id(release_id: &str) -> ResultType<String> {
-    let display_version = release_id.strip_prefix('v').unwrap_or(release_id);
-    let segments = display_version.split('.').collect::<Vec<_>>();
+    let display_version = release_id
+        .strip_prefix('v')
+        .or_else(|| release_id.strip_prefix('V'))
+        .unwrap_or(release_id)
+        .trim_end_matches("-admin")
+        .trim_end_matches("-beta");
+    let (base, rev) = display_version
+        .split_once('+')
+        .or_else(|| display_version.split_once('-'))
+        .unwrap_or((display_version, ""));
+    let segments = base.split('.').collect::<Vec<_>>();
     if segments.len() != 3
         || segments.iter().any(|segment| {
             segment.is_empty()
                 || !segment.chars().all(|c| c.is_ascii_digit())
                 || segment.parse::<u16>().is_err()
         })
+        || (!rev.is_empty() && (!rev.chars().all(|c| c.is_ascii_digit()) || rev.parse::<u16>().is_err()))
     {
         bail!("Release id is not a stable display version: {}", release_id);
     }

@@ -3019,10 +3019,43 @@ pub fn main_set_common(_key: String, _value: String) {
                             ])
                         }
                     }
-                    Err(e) => HashMap::from([
-                        ("name", event_key),
-                        ("error", format!("Failed to verify update metadata, {}", e)),
-                    ]),
+                    Err(e) => {
+                        if !download_url.starts_with("https://github.com/rustdesk/") {
+                            if let Some(download_file) =
+                                get_update_download_file_from_url(&download_url)
+                            {
+                                log::warn!(
+                                    "Update metadata verification failed ({}), falling back to direct download for {}",
+                                    e,
+                                    download_url
+                                );
+                                let options = crate::hbbs_http::downloader::DownloadOptions {
+                                    expected_size: 0,
+                                    artifact_sha256: String::new(),
+                                };
+                                match crate::hbbs_http::downloader::download_file(
+                                    download_url,
+                                    Some(download_file),
+                                    options,
+                                ) {
+                                    Ok(id) => HashMap::from([("name", event_key), ("id", id)]),
+                                    Err(err) => {
+                                        HashMap::from([("name", event_key), ("error", err.to_string())])
+                                    }
+                                }
+                            } else {
+                                HashMap::from([
+                                    ("name", event_key),
+                                    ("error", format!("Failed to verify update metadata, {}", e)),
+                                ])
+                            }
+                        } else {
+                            HashMap::from([
+                                ("name", event_key),
+                                ("error", format!("Failed to verify update metadata, {}", e)),
+                            ])
+                        }
+                    }
                 };
             let _res = flutter::push_global_event(
                 flutter::APP_TYPE_MAIN,

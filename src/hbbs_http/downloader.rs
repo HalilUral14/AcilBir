@@ -211,6 +211,15 @@ async fn do_download(
         }
     }
 
+    if request.expected_size == 0 {
+        if let Some(content_len) = response.content_length().filter(|&len| len > 0) {
+            let mut downloaders = DOWNLOADERS.lock().unwrap();
+            if let Some(downloader) = downloaders.get_mut(&request.id) {
+                downloader.total_size = content_len;
+            }
+        }
+    }
+
     let mut dest: Option<File> = None;
     if let Some(p) = request.path {
         dest = Some(
@@ -233,7 +242,7 @@ async fn do_download(
                         let next_size = downloaded_size
                             .checked_add(chunk.len() as u64)
                             .ok_or_else(|| hbb_common::anyhow::anyhow!("Download size overflow"))?;
-                        if next_size > request.expected_size {
+                        if request.expected_size > 0 && next_size > request.expected_size {
                             bail!(
                                 "Download size exceeds expected size: expected {}, got {}",
                                 request.expected_size,
@@ -277,7 +286,10 @@ async fn do_download(
         f.flush().await?;
     }
 
-    if is_all_downloaded && downloaded_size != request.expected_size {
+    if is_all_downloaded
+        && ((request.expected_size > 0 && downloaded_size != request.expected_size)
+            || downloaded_size == 0)
+    {
         bail!(
             "Download size mismatch: expected {}, got {}",
             request.expected_size,
@@ -289,6 +301,9 @@ async fn do_download(
         let Some(downloader) = downloaders.get_mut(&request.id) else {
             bail!("Downloader not found");
         };
+        if downloader.total_size == 0 {
+            downloader.total_size = downloaded_size;
+        }
         downloader.finished = true;
     }
     Ok(is_all_downloaded)
