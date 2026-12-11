@@ -3348,6 +3348,14 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     std::process::exit(0);
 }
 
+pub fn quit_from_tray() -> bool {
+    if crate::platform::is_installed() && has_cmd("systemctl") {
+        return uninstall_service(false, false);
+    }
+    let _ = crate::ipc::close_all_instances();
+    false
+}
+
 pub fn install_service() -> bool {
     let _installing = crate::platform::InstallingService::new();
     if !has_cmd("systemctl") {

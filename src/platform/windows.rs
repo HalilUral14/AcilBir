@@ -3443,6 +3443,92 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     std::process::exit(0);
 }
 
+pub fn try_start_installed_service() -> bool {
+    let service_name = crate::get_app_name();
+    match ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|manager| manager.open_service(&service_name, ServiceAccess::START))
+        .and_then(|service| service.start(&[] as &[&str]))
+    {
+        Ok(()) => {
+            for _ in 0..15 {
+                if is_self_service_running() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            is_self_service_running()
+        }
+        Err(err) => {
+            log::debug!("Could not start service {service_name} without elevation: {err:?}");
+            false
+        }
+    }
+}
+
+pub fn quit_from_tray() -> bool {
+    log::info!("Quitting application from tray...");
+    let app_name = crate::get_app_name();
+    let pid = get_current_pid();
+    if is_self_service_running() {
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(hbb_common::anyhow::Error::from)
+            .and_then(|runtime| {
+                runtime.block_on(crate::trusted_devices::config::refresh_from_server())
+            });
+        if let Err(error) = result {
+            log::warn!(
+                "Failed to synchronize configuration before tray quit; revoking local trusted devices before continuing: {error:#}"
+            );
+            if let Err(error) = crate::trusted_devices::clear() {
+                log::warn!("Failed to revoke local trust; continuing tray quit: {error:#}");
+            }
+        }
+        allow_err!(send_close(crate::POSTFIX_SERVICE));
+        for _ in 0..20 {
+            if !is_self_service_running() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if is_self_service_running() {
+            let filter = format!(" /FI \"PID ne {}\"", pid);
+            let cmds = format!(
+                "
+    chcp 65001
+    sc stop \"{app_name}\"
+    taskkill /F /IM {broker_exe}
+    taskkill /F /IM {app_name}.exe{filter}
+    ",
+                app_name = app_name,
+                broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+            );
+            if let Err(err) = run_cmds(cmds, false, "quit_from_tray") {
+                log::debug!("Elevated service stop skipped or cancelled: {err}");
+                return true;
+            }
+        }
+    }
+    let _ = send_close("");
+    std::thread::sleep(Duration::from_millis(150));
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/IM", WIN_TOPMOST_INJECTED_PROCESS_EXE])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    let _ = std::process::Command::new("taskkill")
+        .args([
+            "/F",
+            "/IM",
+            &format!("{app_name}.exe"),
+            "/FI",
+            &format!("PID ne {pid}"),
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    std::process::exit(0);
+}
+
 fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallCommands> {
     let app_name = crate::get_app_name();
     for value in [path, exe] {

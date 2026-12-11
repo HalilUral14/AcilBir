@@ -511,6 +511,14 @@ pub fn uninstall_service(show_new_window: bool, sync: bool) -> bool {
     true
 }
 
+pub fn quit_from_tray() -> bool {
+    if is_installed_daemon(false) {
+        return uninstall_service(false, false);
+    }
+    let _ = crate::ipc::close_all_instances();
+    false
+}
+
 pub fn get_cursor_pos() -> Option<(i32, i32)> {
     unsafe {
         let e = CGEventCreate(0 as _);
