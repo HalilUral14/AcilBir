@@ -161,7 +161,8 @@ const MAX_RECV_MESSAGE: usize = crate::bytes_codec::MAX_FRAME_LENGTH;
 // sharing a host buy no redundancy - the two this list used to carry failed together, in the same
 // millisecond, on a peer whose route to that one host was down. Two anycast, two unicast; the 443
 // entry is for networks that pass no other UDP port.
-static DEFAULT_ICE_SERVERS: [&str; 4] = [
+static DEFAULT_ICE_SERVERS: [&str; 5] = [
+    "stun:acilbir.com:3478",
     "stun:stun.cloudflare.com:3478",
     "stun:stun.l.google.com:19302",
     "stun:stun.antisip.com:3478",
